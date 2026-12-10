@@ -17,8 +17,8 @@ h1{font:600 26px/1.2 Georgia,serif;margin:0}h2{font-size:17px;margin:0 0 8px}
 .top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
 label{display:block;font-size:14px;margin:8px 0 3px}
-input,button{font:inherit;color:var(--ink)}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=date]{padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+input,button,select{font:inherit;color:var(--ink)}
+select,input[type=text],input[type=email],input[type=password],input[type=number],input[type=date]{padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
 #login input{width:100%}
 button{padding:8px 16px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;font-weight:600;margin:8px 8px 0 0}
 button.alt{background:var(--panel);color:var(--ink);border-color:var(--line);font-weight:400}
@@ -33,7 +33,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .card .k{font-size:13px;color:var(--muted)}.card .v{font:600 24px/1.2 Georgia,serif;margin:2px 0}.card .s{font-size:13px;color:var(--muted)}
 .card.hot .v{color:var(--warn)}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent)}.bar.hi i{background:var(--warn)}
-#tl{width:100%;height:auto;display:block}#tl text{fill:var(--muted);font-size:12px}#tl .gl{stroke:var(--line)}#tl .ar{fill:var(--accent);opacity:.18}#tl .ln{fill:none;stroke:var(--accent);stroke-width:2}#tl .gap{fill:var(--warn);opacity:.28}
+#tl{width:100%;height:auto;display:block}#tl text{fill:var(--muted);font-size:12px}#tl .gl{stroke:var(--line)}#tl .ar{fill:var(--accent);opacity:.18}#tl .ln{fill:none;stroke:var(--accent);stroke-width:2}#tl .ms{fill:var(--accent)}#tl .mr{fill:var(--warn)}#tl .gap{fill:var(--warn);opacity:.28}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.chips button{margin:0;padding:4px 12px}
 .scroll{overflow-x:auto;max-height:420px;overflow-y:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th.s{cursor:pointer;user-select:none}th.s:hover{color:var(--accent)}
@@ -80,12 +80,16 @@ tr.gone td{color:var(--muted)}tr.gone td:nth-child(2){text-decoration:line-throu
   </section>
 
   <section class="panel">
-    <h2>Auto scan</h2>
-    <p class="muted">Tick recordings above, draw a box around the big middle output picture, then scan. It finds every moment that picture changes, and AI checks which were real submits. Scanned files get a tick.</p>
-    <button class="alt" id="roiBtn">1. Pick the picture box</button>
+    <h2>Auto scan: submitted vs reloaded</h2>
+    <p class="muted">When a task is reloaded, the "Receiving tasks, please wait patiently…" page appears, so that counts as a reload. A task that changes without it counts as a submit, and the cursor on the blue Submit button is extra proof. Tick a recording, load a frame, then drag a box for each item. For the waiting screen, enter a second where it is showing and box the illustration and text. The boxes are saved.</p>
+    <label for="rk">What to mark</label>
+    <select id="rk"><option value="wait">Waiting screen ("Receiving tasks…")</option><option value="pic">Task picture (middle output image)</option><option value="btn">Blue Submit button (optional, draw tightly)</option></select>
+    <label for="fat">Frame at (seconds into the recording)</label><input type="number" id="fat" value="2" min="0" style="max-width:120px">
+    <button class="alt" id="roiBtn">1. Load frame</button>
     <div id="roiBox" hidden style="position:relative;margin-top:8px;max-width:640px"><canvas id="roiCv" style="width:100%;display:block;cursor:crosshair"></canvas><div id="roiRect" style="position:absolute;border:2px solid var(--warn);pointer-events:none"></div></div>
-    <label for="thr">Sensitivity: change threshold % (lower finds more)</label><input type="number" id="thr" value="6" min="1" max="50" style="max-width:120px">
-    <button id="scan" disabled>2. Scan ticked recordings</button><button class="alt" id="ver" disabled>3. Verify with AI</button>
+    <label for="thr">Sensitivity for picture changes: threshold % (lower finds more)</label><input type="number" id="thr" value="6" min="1" max="50" style="max-width:120px">
+    <label for="spd">Scan speed (slower catches shorter reload screens)</label><select id="spd"><option value="2">Most accurate, 2x</option><option value="4" selected>Balanced, 4x</option><option value="8">Fast, 8x (may miss very short screens)</option></select><br>
+    <button id="scan" disabled>2. Scan ticked recordings</button><button class="alt" id="ver" disabled>3. Double-check unclear submits with AI</button>
     <p class="muted" id="sinfo"></p>
     <div class="scroll"><table id="st"></table></div><div id="sw" style="max-width:640px"></div>
   </section>
@@ -174,9 +178,10 @@ function metrics(dr,all){
   var longest=0;for(var i=1;i<iv.length;i++)longest=Math.max(longest,iv[i].a-iv[i-1].b);
   var hrs=act/3600000,rate=hrs>0?mbOf(dayB)/hrs:0;
   var todo=dr.filter(function(t){return inS(t)&&!t.dlAt}),todoB=todo.reduce(function(a,t){return a+(t.size||0)},0);
-  var sc=dr.filter(function(t){return t.sc}).length;
+  var sc=dr.filter(function(t){return t.sc}).length,ns=0,nr=0;dr.forEach(function(t){ns+=t.ns||0;nr+=t.nr||0});
   var C=[
    ['Storage used',fmtMB(stored),Math.round(pct)+'% of '+(LIMIT_MB/1024)+' GB limit','wide',pct],
+   ['Submitted / reloaded',ns+' / '+nr,ns+nr?Math.round(nr/(ns+nr)*100)+'% reloads':sc?'None found':'Not scanned yet',nr>ns?'hot':''],
    ['Recorded this day',fmtMB(dayB),dr.length+' file'+(dr.length===1?'':'s'),''],
    ['Active time',fmtDur(act/1000),iv.length?(span?Math.round(act/span*100):100)+'% of '+hm(new Date(iv[0].a))+' to '+hm(new Date(iv[iv.length-1].b)):'No recordings',''],
    ['Offline time',fmtDur(off/1000),(iv.length>1?iv.length-1:0)+' gap'+(iv.length===2?'':'s')+(longest?', longest '+fmtDur(longest/1000):''),off>0?'hot':''],
@@ -202,8 +207,9 @@ function timeline(dr){
     p+=' L'+X(v.a)+' '+bot+' L'+X(v.a)+' '+top+' L'+X(v.b)+' '+top+' L'+X(v.b)+' '+bot;
   });
   p+=' L'+X(x1)+' '+bot;
-  s.innerHTML=h+'<path class="ar" d="'+p+' Z"/><path class="ln" d="'+p+'"/>';
-  $('tlmsg').textContent=g.length?'Offline: '+g.slice(0,8).join(', ')+(g.length>8?' and '+(g.length-8)+' more':'')+'.':'No gaps. Recording stayed active the whole time.';
+  var mk='';dr.forEach(function(t){(t.ev||[]).forEach(function(e){if(e[0]>=x0&&e[0]<=x1)mk+='<circle class="'+(e[1]==='s'?'ms':'mr')+'" cx="'+X(e[0])+'" cy="14" r="4"><title>'+(e[1]==='s'?'Submitted ':'Reload ')+hms(new Date(e[0]))+'</title></circle>'})});
+  s.innerHTML=h+'<path class="ar" d="'+p+' Z"/><path class="ln" d="'+p+'"/>'+mk;
+  $('tlmsg').textContent=(mk?'Green dots are submits, orange dots are reloads. ':'')+(g.length?'Offline: '+g.slice(0,8).join(', ')+(g.length>8?' and '+(g.length-8)+' more':'')+'.':'No gaps. Recording stayed active the whole time.');
 }
 
 /* ===== File table ===== */
@@ -232,7 +238,7 @@ function draw(){
     if(inS(x)){cbs.push({cb:cb,f:byName[x.fn]});if(keep[x.fn])cb.checked=true}else{cb.disabled=true;tr_.className='gone'}
     var cells=[d.toLocaleDateString()+' - '+hms(d),fmtDur(x.dur),fmtMB(x.size||0),null,null];
     cells.forEach(function(v,i){var c=document.createElement('td');
-      if(i===3){if(x.sc){c.innerHTML='<span class="tick" title="Scanned: '+(x.ch||0)+' task changes'+(x.sub!=null?', '+x.sub+' submits':'')+'">✓</span>'+(x.ch!=null?' <span class="muted">'+x.ch+'</span>':'')}else c.innerHTML='<span class="muted">-</span>'}
+      if(i===3){if(x.sc){c.innerHTML='<span class="tick" title="Scanned">✓</span> <span class="muted">'+(x.ns||0)+' sub, '+(x.nr||0)+' rl</span>'}else c.innerHTML='<span class="muted">-</span>'}
       else if(i===4){c.innerHTML='<span class="tag '+st[1]+'"></span>';c.firstChild.textContent=st[0];if(x.delAt)c.title='Deleted '+new Date(x.delAt).toLocaleString()+(x.dlAt?', downloaded '+new Date(x.dlAt).toLocaleString():'')}
       else c.textContent=v;tr_.appendChild(c)});
     t.appendChild(tr_);
@@ -286,7 +292,7 @@ $('rsf').addEventListener('change',function(){var f=this.files[0];if(!f)return;v
 var busy=false,cancel=false,hideT=null;
 function prog(t,p){var b=$('bar');clearTimeout(hideT);b.hidden=false;$('cancel').hidden=false;if(t!=null)$('barTxt').textContent=t;var f=$('barFill');if(p==null){f.className='ind'}else{f.className='';f.style.width=Math.max(2,Math.min(100,p))+'%'}}
 function progDone(t){$('barTxt').textContent=t;$('barFill').className='';$('barFill').style.width='100%';$('cancel').hidden=true;hideT=setTimeout(function(){$('bar').hidden=true},20000)}
-function lock(on){['roiBtn','scan','ver'].forEach(function(id){$(id).disabled=on});if(!on){$('scan').disabled=!roi;$('ver').disabled=!evs.length}}
+function lock(on){['roiBtn','scan','ver'].forEach(function(id){$(id).disabled=on});if(!on){$('scan').disabled=!rdy();$('ver').disabled=!evs.length}}
 $('cancel').addEventListener('click',function(){cancel=true;$('barTxt').textContent='Cancelling after the current step…'});
 var LBL={submitted:['Submitted','ok'],likely_reload:['Likely reload','bad'],not_on_task:['Not on task','bad'],uncertain:['Uncertain, watch the clip',''],error:['Analysis failed','bad'],checking:['Checking with AI…','']};
 
@@ -327,14 +333,23 @@ function callBody(body){
   });
 }
 
-/* ===== Auto scan: find task-picture changes, then AI-verify ===== */
-var roi=null,evs=[];
-try{roi=JSON.parse(localStorage.getItem('rec_roi')||'null');if(roi){$('scan').disabled=false;$('sinfo').textContent='Saved picture box loaded. Tick recordings and press Scan.'}}catch(e){roi=null}
+/* ===== Auto scan: submit = "Receiving tasks" screen after the button click; reload = task picture changed with no such screen ===== */
+var ROIS={},WREF=null,evs=[],gx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+try{var sv=JSON.parse(localStorage.getItem('rec_rois')||'{}');ROIS=sv.r||{};WREF=sv.w||null}catch(e){}
+function saveRois(){try{localStorage.setItem('rec_rois',JSON.stringify({r:ROIS,w:WREF}))}catch(e){}}
+function rdy(){return!!(ROIS.pic&&ROIS.wait&&WREF)}
+function roiMsg(){var N={wait:'waiting screen',pic:'task picture',btn:'Submit button'};$('sinfo').textContent='Saved: '+(Object.keys(N).filter(function(k){return ROIS[k]}).map(function(k){return N[k]}).join(', ')||'nothing yet')+'. '+(rdy()?'Ready to scan.':'Still needed: '+(ROIS.wait?'':'waiting screen ')+(ROIS.pic?'':'task picture')+'.')}
+$('scan').disabled=!rdy();if(Object.keys(ROIS).length)roiMsg();
+function px(s,r,w,h){var W=s.videoWidth||s.width,H=s.videoHeight||s.height,c=gx.canvas;if(c.width!==w||c.height!==h){c.width=w;c.height=h}gx.drawImage(s,r.x*W,r.y*H,r.w*W,r.h*H,0,0,w,h);return gx.getImageData(0,0,w,h).data}
+function gray(s,r,w,h){var d=px(s,r,w,h),g=new Uint8Array(w*h);for(var i=0;i<w*h;i++)g[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;return g}
+function dark(s,r){var d=px(s,r,96,24),n=0;for(var i=0;i<d.length;i+=4)if(d[i]<80&&d[i+1]<80&&d[i+2]<80)n++;return n}
+function corr(a,b){var n=a.length,ma=0,mb=0,i;for(i=0;i<n;i++){ma+=a[i];mb+=b[i]}ma/=n;mb/=n;var sa=0,sb2=0,sab=0;for(i=0;i<n;i++){var x=a[i]-ma,y=b[i]-mb;sa+=x*x;sb2+=y*y;sab+=x*y}return sa<1||sb2<1?0:sab/Math.sqrt(sa*sb2)}
 $('roiBtn').addEventListener('click',function(){
   var p=picked();if(!p.length){$('sinfo').textContent='Tick a recording in the table first.';return}
-  prog('Loading a frame from the video…',null);loadVideo(p[0]).then(function(v){return seekTo(v,Math.min(2,p[0].dur/2)).then(function(){
+  var at=+$('fat').value||0;prog('Loading a frame from the video…',null);
+  loadVideo(p[0]).then(function(v){return seekTo(v,Math.min(at,p[0].dur)).then(function(){
     var c=$('roiCv');c.width=800;c.height=Math.round(800*v.videoHeight/v.videoWidth);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
-    $('roiBox').hidden=false;$('sinfo').textContent='Drag a box around the big output picture (the middle image).';progDone('Frame ready. Drag a box around the big middle picture.')})
+    $('roiBox').hidden=false;$('sinfo').textContent='Frame at '+at+' s. Drag a box for: '+$('rk').selectedOptions[0].text+'.';progDone('Frame ready.')})
   }).catch(function(e){$('sinfo').textContent='Could not load: '+e.message;progDone('Could not load the video: '+e.message)});
 });
 (function(){var c=$('roiCv'),r=$('roiRect'),a=null;
@@ -344,64 +359,75 @@ $('roiBtn').addEventListener('click',function(){
   c.addEventListener('pointerdown',function(e){a=pos(e);c.setPointerCapture(e.pointerId)});
   c.addEventListener('pointermove',function(e){if(a)paint(box(pos(e)))});
   c.addEventListener('pointerup',function(e){if(!a)return;var b=box(pos(e));a=null;
-    if(b.w>.03&&b.h>.03){roi=b;paint(b);try{localStorage.setItem('rec_roi',JSON.stringify(b))}catch(x){}$('scan').disabled=false;$('sinfo').textContent='Box saved. Tick the recordings and press Scan.'}});
+    if(b.w>.01&&b.h>.01){var k=$('rk').value;ROIS[k]=b;paint(b);if(k==='wait')WREF=Array.prototype.slice.call(gray(c,b,48,27));saveRois();$('scan').disabled=!rdy();roiMsg()}});
 })();
 function scanFile(f,thr,cb){
   return loadVideo(f).then(function(v){return new Promise(function(res,rej){
     if(!v.requestVideoFrameCallback){rej(new Error('Use Chrome or Edge for scanning'));return}
-    var cv=document.createElement('canvas');cv.width=48;cv.height=27;
-    var cx=cv.getContext('2d',{willReadFrequently:true}),prev=null,last=-9,lastT=-9,lastCb=-9,out=[],fin=false;
-    function end(){if(fin)return;fin=true;v.pause();v.removeAttribute('src');v.load();res(out)}
+    var prev=null,lastChg=-9,lastT=-9,lastCb=-9,inW=false,lastW=-9,ws=[],chg=[],dk_=[],fin=false;
+    function end(){if(fin)return;fin=true;v.pause();v.removeAttribute('src');v.load();
+      var s=dk_.map(function(x){return x.n}).sort(function(a,b){return a-b}),base=s.length?s[Math.floor(s.length*0.2)]:0;
+      var out=ws.map(function(w){return{t:w.t,k:'rl'}}); // "Receiving tasks" screen = reload
+      chg.forEach(function(c){
+        if(ws.some(function(w){return c.t>=w.t-2&&c.t<=w.t+30}))return; // the task coming back after a reload
+        out.push({t:c.t,k:'sub',click:dk_.some(function(x){return x.t>=c.t-6&&x.t<=c.t+0.5&&x.n>=base+5})}); // task changed with no reload screen = submit
+      });
+      res(out.sort(function(a,b){return a.t-b.t}));
+    }
     function step(now,md){
       var t=md.mediaTime;if(cancel){end();return}if(cb&&t-lastCb>=1){lastCb=t;cb(Math.min(1,t/(f.dur||1)))}
+      var w=corr(gray(v,ROIS.wait,48,27),WREF)>0.75; // every frame, because the screen only shows for 0.1 to 0.5 s
+      if(w&&!inW&&t-lastW>1){ws.push({t:t});lastW=t}inW=w;
       if(t-lastT>=0.5){lastT=t;
-        cx.drawImage(v,roi.x*v.videoWidth,roi.y*v.videoHeight,roi.w*v.videoWidth,roi.h*v.videoHeight,0,0,48,27);
-        var d=cx.getImageData(0,0,48,27).data,g=new Uint8Array(1296),i;
-        for(i=0;i<1296;i++)g[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;
-        if(prev){var s=0;for(i=0;i<1296;i++)s+=Math.abs(g[i]-prev[i]);s/=1296*255;if(s>thr&&t-last>3){out.push({t:t});last=t}}
+        if(ROIS.btn)dk_.push({t:t,n:dark(v,ROIS.btn)});
+        var g=gray(v,ROIS.pic,48,27);
+        if(prev&&!w){var s=0,i;for(i=0;i<1296;i++)s+=Math.abs(g[i]-prev[i]);s/=1296*255;if(s>thr&&t-lastChg>3){chg.push({t:t});lastChg=t}}
         prev=g;
       }
       if(!fin)v.requestVideoFrameCallback(step);
     }
     v.addEventListener('ended',end);v.addEventListener('error',function(){rej(new Error('Video error'))});
-    setTimeout(end,(f.dur/8+60)*1000);
-    v.currentTime=0;v.playbackRate=16;v.requestVideoFrameCallback(step);v.play().catch(rej);
+    var rate=+$('spd').value||4;setTimeout(end,(f.dur/rate+60)*1000);
+    v.currentTime=0;v.playbackRate=rate;v.requestVideoFrameCallback(step);v.play().catch(rej);
   })});
 }
+function isSub(e){return e.k==='sub'&&e.v!=='likely_reload'&&e.v!=='not_on_task'}
+function isRl(e){return e.k==='rl'||(e.k==='sub'&&e.v==='likely_reload')}
 function sum(pre){
-  var n=evs.length,s=0,r=0;evs.forEach(function(e){if(e.v==='submitted')s++;if(e.v==='likely_reload')r++});
-  $('sinfo').textContent=(pre||'')+n+' task changes'+(s||r?' ('+s+' submits, '+r+' reloads)':'');
+  var s=0,r=0,u=0;evs.forEach(function(e){if(isSub(e)){s++;if(!e.click&&!e.v)u++}else if(isRl(e))r++});
+  $('sinfo').textContent=(pre||'')+s+' submitted'+(u?' ('+u+' without a cursor seen, check with AI)':'')+', '+r+' reloaded.';
 }
-function mark(){ // save scan results to the trace so the file keeps its tick
-  var by={};evs.forEach(function(e){var b=by[e.f.name]=by[e.f.name]||{ch:0,sub:0,ver:false};b.ch++;if(e.v)b.ver=true;if(e.v==='submitted')b.sub++});
-  Object.keys(by).forEach(function(k){if(tr[k]){tr[k].ch=by[k].ch;if(by[k].ver)tr[k].sub=by[k].sub}});saveTr();
+function fileMark(){ // keep each file's submit and reload times in the trace
+  var by={};evs.forEach(function(e){var b=by[e.f.name]=by[e.f.name]||{ev:[],ns:0,nr:0},m=+e.f.start+e.t*1000;
+    if(isSub(e)){b.ns++;b.ev.push([m,'s'])}else if(isRl(e)){b.nr++;b.ev.push([m,'r'])}});
+  Object.keys(by).forEach(function(k){if(tr[k]){tr[k].ns=by[k].ns;tr[k].nr=by[k].nr;tr[k].ev=by[k].ev}});saveTr();
 }
 function watch(e){
-  var w=$('sw'),v=document.createElement('video');w.innerHTML='';v.controls=true;v.muted=true;w.style.width='100%';w.appendChild(v);v.style.cssText='width:100%;background:#000;border-radius:8px;margin-top:8px';
+  var w=$('sw'),v=document.createElement('video');w.innerHTML='';v.controls=true;v.muted=true;w.appendChild(v);v.style.cssText='width:100%;background:#000;border-radius:8px;margin-top:8px';
   urlOf(e.f).then(function(u){v.src=u;ready(v,function(){v.currentTime=Math.max(0,e.t-6);v.play();v.addEventListener('timeupdate',function(){if(v.currentTime>=e.t+4)v.pause()})})});
 }
 function drawScan(){
   var t=$('st');t.innerHTML='<tr><th>Time</th><th>Result</th><th></th></tr>';
   evs.forEach(function(e){
-    var tr_=document.createElement('tr'),l=e.v?LBL[e.v]||LBL.uncertain:['Not checked yet',''];
+    var tr_=document.createElement('tr'),l=e.v?LBL[e.v]||LBL.uncertain:e.k==='rl'?['Reload: the "Receiving tasks" screen appeared','bad']:e.click?['Submitted: cursor was on the Submit button','ok']:['Submitted: task changed, no reload screen'+(ROIS.btn?', no cursor seen':''),''];
     [e.at.toLocaleString(),l[0]+(e.why?': '+e.why:'')].forEach(function(x){var c=document.createElement('td');c.textContent=x;tr_.appendChild(c)});
     var td=document.createElement('td'),b=document.createElement('button');b.className='alt';b.style.margin='0';b.textContent='Watch';b.addEventListener('click',function(){watch(e)});td.appendChild(b);tr_.appendChild(td);t.appendChild(tr_);
   });
 }
 $('scan').addEventListener('click',function(){
-  var p=picked().sort(function(a,b){return a.start-b.start});if(!p.length||!roi||busy)return;
+  var p=picked().sort(function(a,b){return a.start-b.start});if(!p.length||!rdy()||busy)return;
   busy=true;cancel=false;lock(true);evs=[];var thr=(+$('thr').value||6)/100;
   p.reduce(function(c,f,i){return c.then(function(){
     if(cancel)return;prog('Scanning file '+(i+1)+' of '+p.length+'. Keep this tab open and visible.',i/p.length*100);
     return scanFile(f,thr,function(fr){prog(null,(i+fr)/p.length*100)}).then(function(r){
-      r.forEach(function(x){evs.push({f:f,t:x.t,at:new Date(f.start.getTime()+x.t*1000)})});
-      if(tr[f.name]){tr[f.name].sc=1;tr[f.name].ch=r.length;delete tr[f.name].sub;saveTr()}drawScan();draw()
+      r.forEach(function(x){evs.push({f:f,t:x.t,k:x.k,click:x.click,at:new Date(f.start.getTime()+x.t*1000)})});
+      if(tr[f.name]){tr[f.name].sc=1;tr[f.name].ns=0;tr[f.name].nr=0;tr[f.name].ev=[]}fileMark();drawScan();draw()
     },function(e){$('sinfo').textContent='Skipped '+f.name+': '+e.message});
-  })},Promise.resolve()).then(function(){busy=false;lock(false);sum('Scan done. ');progDone((cancel?'Scan cancelled. ':'Scan finished. ')+evs.length+' task changes found. Now press 3. Verify with AI.')});
+  })},Promise.resolve()).then(function(){busy=false;lock(false);sum('Scan done. ');progDone((cancel?'Scan cancelled. ':'Scan finished. ')+'Reload candidates can be checked with 3. Verify with AI.')});
 });
 $('ver').addEventListener('click',function(){
   if(busy)return;busy=true;cancel=false;lock(true);var stop=false,groups={},done=0,tot=0,jobs=0,jn=0;
-  evs.forEach(function(e){if(!e.v||e.v==='error'){(groups[e.f.name]=groups[e.f.name]||[]).push(e);tot++}});
+  evs.forEach(function(e){if(e.k==='sub'&&!e.click&&(!e.v||e.v==='error')){(groups[e.f.name]=groups[e.f.name]||[]).push(e);tot++}});
   Object.keys(groups).forEach(function(k){jobs+=Math.ceil(groups[k].length/4)});
   if(!tot){busy=false;lock(false);progDone('Nothing left to verify.');return}
   prog('Starting AI check of '+tot+' moments…',0);
@@ -421,7 +447,7 @@ $('ver').addEventListener('click',function(){
             function(er){var m=String((er&&er.message)||er);if(/limit/i.test(m))stop=true;ch.forEach(function(e){e.v='error';e.why=m.slice(0,100)});done+=ch.length;drawScan()});
       })},Promise.resolve());
     },function(er){list.forEach(function(e){e.v='error';e.why=String(er.message)});drawScan()});
-  })},Promise.resolve()).then(function(){busy=false;lock(false);var m=stop?'Stopped at the free AI limit. Press Verify again later; it continues where it stopped.':cancel?'Cancelled.':'AI check finished.';mark();draw();sum(m+' ');progDone(m)});
+  })},Promise.resolve()).then(function(){busy=false;lock(false);var m=stop?'Stopped at the free AI limit. Press Verify again later; it continues where it stopped.':cancel?'Cancelled.':'AI check finished.';fileMark();draw();sum(m+' ');progDone(m)});
 });
 draw();
 })();

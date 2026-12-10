@@ -72,6 +72,7 @@ input[type=text],input[type=date]{padding:9px 10px;border:1px solid var(--line);
 /* ===== Admin: fill these in (see setup notes). Leave as is to save files to Downloads only. ===== */
 var COMPANY="your company";
 var SEGMENT_MIN=5;
+var FPS=15; // frames per second. Higher catches very short screens such as the reload page (0.1 to 0.5 s)
 var VIDEO_KBPS=300; // lower = smaller files, higher = easier for the AI check to read small text (200 to 500)
 var SUPABASE_URL="https://uohfxdllliofrhsgwvwf.supabase.co";
 var SUPABASE_KEY="sb_publishable_vdlbF8SV7cq1CHsFUujvRQ_0utYUtQI";
@@ -189,7 +190,7 @@ function stopAll(){active=false;clearTimeout(seg);if(rec&&rec.state==='recording
 
 function start(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){msg('This browser cannot record the screen. Use a recent Chrome, Edge or Firefox.',true);return}
-  navigator.mediaDevices.getDisplayMedia({video:{frameRate:5,width:{max:1600},height:{max:900},cursor:'always'},audio:false}).then(function(s){
+  navigator.mediaDevices.getDisplayMedia({video:{frameRate:FPS,width:{max:1600},height:{max:900},cursor:'always'},audio:false}).then(function(s){
     stream=s;active=true;part=0;t0=Date.now();$('day').value=dk(new Date());
     s.getVideoTracks()[0].addEventListener('ended',function(){if(active)stopAll()});
     $('rb').classList.add('on');$('rb').textContent='Stop';msg('Recording. Keep this tab open.');
