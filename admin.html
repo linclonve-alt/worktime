@@ -40,6 +40,7 @@ th.s{cursor:pointer;user-select:none}th.s:hover{color:var(--accent)}
 tr.gone td{color:var(--muted)}tr.gone td:nth-child(2){text-decoration:line-through}
 .tick{color:var(--accent);font-weight:700}.tag{font-size:13px}.tag.dl{color:var(--accent)}.tag.warn{color:var(--warn)}
 .res{font-size:14px}
+#st tr:not(:first-child):hover td{background:color-mix(in srgb,var(--accent) 8%,transparent)}#st tr.on td{background:color-mix(in srgb,var(--accent) 20%,transparent);font-weight:600}#st tr.on td:first-child{box-shadow:inset 4px 0 0 var(--accent)}#swl{margin:10px 0 0;font-size:14px}
 #bar{position:sticky;top:0;z-index:5;background:var(--panel);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;margin-bottom:14px}.trk{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}#barFill{height:100%;width:0;background:var(--accent);transition:width .3s}#barFill.ind{width:35%;animation:sl 1.1s linear infinite}@keyframes sl{from{margin-left:-35%}to{margin-left:100%}}#bar button{margin:8px 0 0}
 @media (prefers-reduced-motion:reduce){#barFill.ind{animation:none}}
 </style>
@@ -82,7 +83,7 @@ tr.gone td{color:var(--muted)}tr.gone td:nth-child(2){text-decoration:line-throu
   <section class="panel">
     <h2>Auto scan: submitted vs reloaded/skipped</h2>
     <p class="muted">The scan watches the cursor. When the output picture changes and the cursor was on the blue Submit button just before, that counts as 1 submit. When the output changes and the cursor was on the browser’s Refresh button, that counts as 1 reload/skip. If the cursor was on neither (for example the worker pressed F5), it is listed as unclear. The recording must show the browser’s toolbar, so the Refresh button is visible.</p>
-    <p class="muted"><b>Mark the boxes on a frame where the cursor is NOT on Submit or Refresh.</b> The scan remembers how each button looks without the cursor and spots when the cursor arrives. Draw the button boxes tightly.</p>
+    <p class="muted"><b>Draw the button boxes tightly around each button.</b> The scan learns how each button normally looks in every video by itself, so it does not matter where the cursor is in the frame you mark on.</p>
     <div id="roiList" aria-live="polite" style="margin:8px 0 4px"></div>
     <label for="rk">What to mark next</label>
     <select id="rk"><option value="pic">Task output (middle output picture)</option><option value="btn">Blue Submit button</option><option value="ref">Browser Refresh button (⟳ in the toolbar)</option></select>
@@ -352,7 +353,7 @@ function callBody(body){
 var ROIS={},TPL={},evs=[],gx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
 try{var sv=JSON.parse(localStorage.getItem('rec_rois_cursor')||'{}');ROIS=sv.r||{};TPL=sv.t||{}}catch(e){}
 function saveRois(){try{localStorage.setItem('rec_rois_cursor',JSON.stringify({r:ROIS,t:TPL}))}catch(e){}}
-function rdy(){return!!(ROIS.pic&&ROIS.btn&&ROIS.ref&&TPL.btn&&TPL.ref)}
+function rdy(){return!!(ROIS.pic&&ROIS.btn&&ROIS.ref)}
 var RN={pic:['Task output','#2f7de1'],btn:['Submit button','#1f9d55'],ref:['Refresh button','#d9822b']};
 function drawBoxes(){var o=$('roiOv');o.innerHTML='';Object.keys(ROIS).forEach(function(k){if(!RN[k])return;var b=ROIS[k],d=document.createElement('div'),l=document.createElement('span');
   d.style.cssText='position:absolute;border:2px solid '+RN[k][1]+';left:'+b.x*100+'%;top:'+b.y*100+'%;width:'+b.w*100+'%;height:'+b.h*100+'%';
@@ -370,7 +371,6 @@ function roiMsg(){roiList();drawBoxes();var N={pic:'task output',btn:'Submit but
 $('scan').disabled=!rdy();roiMsg();
 function px(s,r,w,h){var W=s.videoWidth||s.width,H=s.videoHeight||s.height,c=gx.canvas;if(c.width!==w||c.height!==h){c.width=w;c.height=h}gx.drawImage(s,r.x*W,r.y*H,r.w*W,r.h*H,0,0,w,h);return gx.getImageData(0,0,w,h).data}
 function gray(s,r,w,h){var d=px(s,r,w,h),g=new Uint8Array(w*h);for(var i=0;i<w*h;i++)g[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;return g}
-function away(s,k){var g=gray(s,ROIS[k],32,16),t=TPL[k],n=0;for(var i=0;i<512;i++)if(Math.abs(g[i]-t[i])>40)n++;return n/512} // share of the button that looks different from its empty look
 var curV=null,curF=null;
 function paintFrame(src,w,h,m){var c=$('roiCv');c.width=800;c.height=Math.round(800*h/w);c.getContext('2d').drawImage(src,0,0,c.width,c.height);$('roiBox').hidden=false;drawBoxes();$('sinfo').textContent=m}
 function showVid(v,f){paintFrame(v,v.videoWidth,v.videoHeight,'Showing the '+f.start.toLocaleTimeString()+' recording at second '+v.currentTime.toFixed(1)+' of '+f.dur+'. Use the step buttons to move, then drag a box for: '+$('rk').selectedOptions[0].text+'.');$('stepb').hidden=false}
@@ -394,24 +394,37 @@ $('shot').addEventListener('change',function(){var f=this.files[0];if(!f)return;
   c.addEventListener('pointerup',function(e){if(!a)return;var b=box(pos(e));a=null;
     if(b.w>.005&&b.h>.005){var k=$('rk').value;ROIS[k]=b;paint(b);if(k!=='pic')TPL[k]=Array.prototype.slice.call(gray(c,b,32,16));saveRois();$('scan').disabled=!rdy();roiMsg();$('sinfo').textContent='Saved the '+RN[k][0]+' box. '+$('sinfo').textContent}else $('sinfo').textContent='That box was too small. Drag a bigger one.';r.style.display='none'});
 })();
+function boxSz(v,r){var W=Math.max(1,r.w*(v.videoWidth||1280)),H=Math.max(1,r.h*(v.videoHeight||720)),k=Math.min(1,Math.sqrt(4000/(W*H)));return{w:Math.max(8,Math.round(W*k)),h:Math.max(8,Math.round(H*k)),k:k}}
+function mkProbe(v,key){ // learns how the button normally looks in THIS video, then reports when a small cursor-sized part of it looks different
+  var z=boxSz(v,ROIS[key]),n=z.w*z.h,bg=null,seen=0,minC=Math.max(4,Math.round(25*z.k*z.k));
+  return function(){var d=px(v,ROIS[key],z.w,z.h),i,q,b,df,strong=0;
+    if(!bg){bg=new Float32Array(n*3);for(i=0;i<n;i++){bg[i*3]=d[i*4];bg[i*3+1]=d[i*4+1];bg[i*3+2]=d[i*4+2]}}
+    var fast=seen++<25;
+    for(i=0;i<n;i++){q=i*4;b=i*3;df=Math.abs(d[q]-bg[b])+Math.abs(d[q+1]-bg[b+1])+Math.abs(d[q+2]-bg[b+2]);
+      var a=fast?0.2:df>120?0.002:0.05;if(df>120)strong++;
+      bg[b]+=(d[q]-bg[b])*a;bg[b+1]+=(d[q+1]-bg[b+1])*a;bg[b+2]+=(d[q+2]-bg[b+2])*a}
+    return !fast&&strong>=minC&&strong/n<=0.5; // over half changed = the button vanished (page reloading), not a cursor
+  }
+}
 function scanFile(f,thr,cb){
   return loadVideo(f).then(function(v){return new Promise(function(res,rej){
     if(!v.requestVideoFrameCallback){rej(new Error('Use Chrome or Edge for scanning'));return}
-    var prev=null,lastChg=-9,lastT=-9,lastC=-9,lastCb=-9,chg=[],cur=[],fin=false;
-    function pct(a){var s=a.slice().sort(function(x,y){return x-y});return s.length?s[Math.floor(s.length*0.2)]:0}
+    var prev=null,lastChg=-9,lastT=-9,lastC=-9,lastCb=-9,chg=[],cur=[],fin=false,pS=null,pR=null;
     function end(){if(fin)return;fin=true;v.pause();v.removeAttribute('src');v.load();
-      var bS=pct(cur.map(function(x){return x.s})),bR=pct(cur.map(function(x){return x.r})),out=[];
+      var out=[],anyS=cur.some(function(x){return x.s}),anyR=cur.some(function(x){return x.r});
       chg.forEach(function(c){
-        var onS=-1,onR=-1;cur.forEach(function(x){if(x.t>=c.t-6&&x.t<=c.t+0.5){if(x.s>=bS+0.06)onS=x.t;if(x.r>=bR+0.06)onR=x.t}});
+        var onS=-1,onR=-1;cur.forEach(function(x){if(x.t>=c.t-8&&x.t<=c.t+0.3){if(x.s)onS=x.t;if(x.r)onR=x.t}});
         var k=onS<0&&onR<0?'unk':onS>onR?'sub':'rl',p=out[out.length-1]; // where the cursor was last decides it
         if(p&&((p.k==='rl'&&c.t-p.t<8)||(p.k===k&&c.t-p.t<4)))return; // same reload still loading, not a new event
-        out.push({t:c.t,k:k});
+        out.push({t:c.t,k:k,ds:onS<0?null:c.t-onS,dr:onR<0?null:c.t-onR});
       });
+      out.warn=(!anyS?'never saw the cursor on Submit':'')+(!anyS&&!anyR?' or ':'')+(!anyR?'never saw the cursor on Refresh':'');
       res(out);
     }
     function step(now,md){
       var t=md.mediaTime;if(cancel){end();return}if(cb&&t-lastCb>=1){lastCb=t;cb(Math.min(1,t/(f.dur||1)))}
-      if(t-lastC>=0.15){lastC=t;cur.push({t:t,s:away(v,'btn'),r:away(v,'ref')})} // cursor check several times a second
+      if(!pS){pS=mkProbe(v,'btn');pR=mkProbe(v,'ref')}
+      if(t-lastC>=0.2){lastC=t;cur.push({t:t,s:pS(),r:pR()})}
       if(t-lastT>=0.5){lastT=t;
         var g=gray(v,ROIS.pic,48,27);
         if(prev){var s=0,i;for(i=0;i<1296;i++)s+=Math.abs(g[i]-prev[i]);s/=1296*255;if(s>thr&&t-lastChg>3){chg.push({t:t});lastChg=t}}
@@ -436,25 +449,27 @@ function fileMark(){ // keep each file's submit and reload times in the trace
     if(isSub(e)){b.ns++;b.ev.push([m,'s'])}else if(isRl(e)){b.nr++;b.ev.push([m,'r'])}});
   Object.keys(by).forEach(function(k){if(tr[k]){tr[k].ns=by[k].ns;tr[k].nr=by[k].nr;tr[k].ev=by[k].ev}});saveTr();
 }
+var wE=null;
 function watch(e){
-  var w=$('sw'),v=document.createElement('video');w.innerHTML='';v.controls=true;v.muted=true;w.appendChild(v);v.style.cssText='width:100%;background:#000;border-radius:8px;margin-top:8px';
+  wE=e;drawScan();
+  var w=$('sw'),v=document.createElement('video'),lb=document.createElement('p');w.innerHTML='';lb.id='swl';lb.textContent='▶ Watching: '+e.at.toLocaleString()+' (the clip starts 6 s before this moment)';w.appendChild(lb);v.controls=true;v.muted=true;w.appendChild(v);v.style.cssText='width:100%;background:#000;border-radius:8px;margin-top:8px';
   urlOf(e.f).then(function(u){v.src=u;ready(v,function(){v.currentTime=Math.max(0,e.t-6);v.play();v.addEventListener('timeupdate',function(){if(v.currentTime>=e.t+4)v.pause()})})});
 }
 function drawScan(){
   var t=$('st');t.innerHTML='<tr><th>Time</th><th>Result</th><th></th></tr>';
   evs.forEach(function(e){
-    var tr_=document.createElement('tr'),l=e.v?LBL[e.v]||LBL.uncertain:e.k==='sub'?['Submitted: cursor on Submit, output changed','ok']:e.k==='rl'?['Reloaded/skipped: cursor on browser Refresh, output changed','bad']:['Unclear: output changed, cursor on neither button',''];
-    [e.at.toLocaleString(),l[0]+(e.why?': '+e.why:'')].forEach(function(x){var c=document.createElement('td');c.textContent=x;tr_.appendChild(c)});
-    var td=document.createElement('td'),b=document.createElement('button');b.className='alt';b.style.margin='0';b.textContent='Watch';b.addEventListener('click',function(){watch(e)});td.appendChild(b);tr_.appendChild(td);t.appendChild(tr_);
+    var tr_=document.createElement('tr');if(e===wE)tr_.className='on';var l=e.v?LBL[e.v]||LBL.uncertain:e.k==='sub'?['Submitted: cursor on Submit, output changed','ok']:e.k==='rl'?['Reloaded/skipped: cursor on browser Refresh, output changed','bad']:['Unclear: output changed, cursor on neither button',''];
+    [e.at.toLocaleString(),l[0]+(e.why?': '+e.why:'')+(e.ds!=null||e.dr!=null?' ('+[e.ds!=null?'Submit '+e.ds.toFixed(1)+' s before':'',e.dr!=null?'Refresh '+e.dr.toFixed(1)+' s before':''].filter(Boolean).join(', ')+')':'')].forEach(function(x){var c=document.createElement('td');c.textContent=x;tr_.appendChild(c)});
+    var td=document.createElement('td'),b=document.createElement('button');b.className='alt';b.style.margin='0';b.textContent=e===wE?'▶ Watching':'Watch';b.addEventListener('click',function(){watch(e)});td.appendChild(b);tr_.appendChild(td);t.appendChild(tr_);
   });
 }
-$('scan').addEventListener('click',function(){
+$('scan').addEventListener('click',function(){wE=null;$('sw').innerHTML='';
   var p=picked().sort(function(a,b){return a.start-b.start});if(!p.length||!rdy()||busy)return;
   busy=true;cancel=false;lock(true);evs=[];var thr=(+$('thr').value||6)/100;
   p.reduce(function(c,f,i){return c.then(function(){
     if(cancel)return;prog('Scanning file '+(i+1)+' of '+p.length+'. Keep this tab open and visible.',i/p.length*100);
     return scanFile(f,thr,function(fr){prog(null,(i+fr)/p.length*100)}).then(function(r){
-      r.forEach(function(x){evs.push({f:f,t:x.t,k:x.k,at:new Date(f.start.getTime()+x.t*1000)})});
+      if(r.warn)$('sinfo').textContent=f.name+': '+r.warn+'. Check the box positions, or whether this recording shows the cursor.';r.forEach(function(x){evs.push({f:f,t:x.t,k:x.k,ds:x.ds,dr:x.dr,at:new Date(f.start.getTime()+x.t*1000)})});
       if(tr[f.name]){tr[f.name].sc=1;tr[f.name].ns=0;tr[f.name].nr=0;tr[f.name].ev=[]}fileMark();drawScan();draw()
     },function(e){$('sinfo').textContent='Skipped '+f.name+': '+e.message});
   })},Promise.resolve()).then(function(){busy=false;lock(false);sum('Scan done. ');progDone((cancel?'Scan cancelled. ':'Scan finished. ')+'Unclear ones can be checked with 3. Double-check with AI.')});
