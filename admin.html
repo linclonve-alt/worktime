@@ -304,6 +304,12 @@ function ready(v,cb){
     else cb();
   });
 }
+function frameAt(v,t){ // seek, then wait until that frame is really showing
+  return new Promise(function(res){var d=false;function fin(){if(d)return;d=true;res()}
+    if(Math.abs(v.currentTime-t)<0.05)t+=0.1;
+    v.addEventListener('seeked',function(){if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(fin);else setTimeout(fin,400);setTimeout(fin,1500)},{once:true});
+    setTimeout(fin,20000);v.currentTime=t});
+}
 function seekTo(v,t){return new Promise(function(res){var d=false;function fin(){if(d)return;d=true;v.removeEventListener('seeked',fin);res()}v.addEventListener('seeked',fin);setTimeout(fin,8000);v.currentTime=t})}
 function grabFrames(v,at,dur,o0){
   var out=[],offs=(o0||[-8,-5,-3,-1,1,3,6]).filter(function(o){var t=at+o;return t>=0&&t<=dur+1});
@@ -347,9 +353,9 @@ function corr(a,b){var n=a.length,ma=0,mb=0,i;for(i=0;i<n;i++){ma+=a[i];mb+=b[i]
 $('roiBtn').addEventListener('click',function(){
   var p=picked();if(!p.length){$('sinfo').textContent='Tick a recording in the table first.';return}
   var at=+$('fat').value||0;prog('Loading a frame from the video…',null);
-  loadVideo(p[0]).then(function(v){return seekTo(v,Math.min(at,p[0].dur)).then(function(){
+  loadVideo(p[0]).then(function(v){return frameAt(v,Math.min(at,Math.max(0,p[0].dur-0.5))).then(function(){
     var c=$('roiCv');c.width=800;c.height=Math.round(800*v.videoHeight/v.videoWidth);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
-    $('roiBox').hidden=false;$('sinfo').textContent='Frame at '+at+' s. Drag a box for: '+$('rk').selectedOptions[0].text+'.';progDone('Frame ready.')})
+    $('roiBox').hidden=false;$('sinfo').textContent='Showing '+p[0].start.toLocaleTimeString()+' recording, second '+v.currentTime.toFixed(1)+' of '+p[0].dur+'. Drag a box for: '+$('rk').selectedOptions[0].text+'.';progDone('Frame ready.')})
   }).catch(function(e){$('sinfo').textContent='Could not load: '+e.message;progDone('Could not load the video: '+e.message)});
 });
 (function(){var c=$('roiCv'),r=$('roiRect'),a=null;
